@@ -48,3 +48,48 @@ def write_draft_node(state: EssayState) -> EssayState:
         **state,
         "draft": result
     }
+
+def evaluate_draft_node(state: EssayState) -> EssayState:
+    llm = get_llm()
+    prompt = ChatPromptTemplate.from_template(
+        "당신은 글쓰기 심사위원입니다. 다음 글을 평가하고 피드백을 제공하세요.\n"
+        "글: {draft}\n\n"
+        "[평가 기준]\n"
+        "1. 주제가 명확히 드러나며 논리적으로 일관성이 있는가?\n"
+        "2. 표현이 매끄럽고 설득력이 있는가?\n\n"
+        "모든 기준에 만족하면 피드백의 맨 마지막에 반드시 '[APPROVED]' 단어를 포함해 주세요.\n"
+        "불만족스럽다면 구체적으로 어떤 부분을 수정해야 할지 피드백만 남겨주세요."
+    )
+    
+    chain = prompt | llm | StrOutputParser()
+    feedback = chain.invoke({"draft": state["draft"]})
+    
+    # '[APPROVED]' 문자열 존재 여부로 승인 상태 판단
+    is_approved = "[APPROVED]" in feedback
+    
+    return {
+        **state,
+        "critique": feedback,
+        "is_approved": is_approved
+    }
+
+def rewrite_draft_node(state: EssayState) -> EssayState:
+    llm = get_llm()
+    prompt = ChatPromptTemplate.from_template(
+        "당신은 전문 교정 작가입니다. 이전 에세이를 아래의 피드백에 맞춰 전면 수정해 주세요.\n"
+        "이전 에세이: {draft}\n"
+        "피드백: {critique}\n\n"
+        "피드백이 반영되어 개선된 완성도 높은 에세이 본문만 다시 작성해 주세요."
+    )
+    
+    chain = prompt | llm | StrOutputParser()
+    revised_draft = chain.invoke({
+        "draft": state["draft"],
+        "critique": state["critique"]
+    })
+    
+    return {
+        **state,
+        "draft": revised_draft,
+        "revision_number": state["revision_number"] + 1
+    }
