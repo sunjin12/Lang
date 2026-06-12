@@ -93,3 +93,42 @@ def rewrite_draft_node(state: EssayState) -> EssayState:
         "draft": revised_draft,
         "revision_number": state["revision_number"] + 1
     }
+
+from langgraph.graph import StateGraph, END
+
+# 1. 조건부 분기(Edge) 판단 함수
+def should_continue(state: EssayState):
+    if state["is_approved"] or state["revision_number"] >= 3:
+        return END
+    return "rewrite_draft"
+
+# 2. 그래프 빌드 및 컴파일 함수
+def build_graph():
+    # State 정보 기반으로 그래프 인스턴스 생성
+    workflow = StateGraph(EssayState)
+    
+    # 노드 추가
+    workflow.add_node("write_draft", write_draft_node)
+    workflow.add_node("evaluate_draft", evaluate_draft_node)
+    workflow.add_node("rewrite_draft", rewrite_draft_node)
+    
+    # 진입점 설정
+    workflow.set_entry_point("write_draft")
+    
+    # 엣지 연결
+    workflow.add_edge("write_draft", "evaluate_draft")
+    
+    # 조건부 분기 연결
+    workflow.add_conditional_edges(
+        "evaluate_draft",
+        should_continue,
+        {
+            END: END,
+            "rewrite_draft": "rewrite_draft"
+        }
+    )
+    
+    # 수정 완료 후 다시 평가 노드로 리턴하는 순환 엣지 추가
+    workflow.add_edge("rewrite_draft", "evaluate_draft")
+    
+    return workflow.compile()
